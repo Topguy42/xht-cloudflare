@@ -1,5 +1,6 @@
 import { connect } from 'cloudflare:sockets';
 import { handleWisp } from './wisp.js';
+import { eventsFor } from './debugLog.js';
 
 const ASSETS_ORIGIN = 'https://dogeub-assets.pages.dev';
 
@@ -28,11 +29,17 @@ export default {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket', { status: 426 });
       }
-      return handleWisp(connect);
+      return handleWisp(connect, pathname.slice('/wisp/'.length).replace(/\/$/, ''));
     }
 
     if (request.method === 'GET') {
       if (pathname === '/ds') return Response.redirect('https://discord.gg/ZBef7HnAeg', 302);
+
+      if (pathname === '/debug/logs') {
+        const session = url.searchParams.get('s') ?? '';
+        const after = Number(url.searchParams.get('after')) || 0;
+        return json({ events: session ? eventsFor(session, after) : [] });
+      }
 
       if (pathname === '/return') {
         const q = url.searchParams.get('q');

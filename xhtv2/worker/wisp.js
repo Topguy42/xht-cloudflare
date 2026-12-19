@@ -1,4 +1,6 @@
 /* global WebSocketPair */
+import { logEvent } from './debugLog.js';
+
 const CONNECT = 0x01;
 const DATA = 0x02;
 const CONTINUE = 0x03;
@@ -27,12 +29,13 @@ const continuePacket = streamId => {
   return packet(CONTINUE, streamId, payload);
 };
 
-export function handleWisp(connect) {
+export function handleWisp(connect, session) {
   const [client, server] = Object.values(new WebSocketPair());
   server.binaryType = 'arraybuffer';
   server.accept();
 
   const streams = new Map();
+  const log = (...parts) => logEvent(session, ...parts);
 
   const send = data => {
     try {
@@ -46,6 +49,7 @@ export function handleWisp(connect) {
     const stream = streams.get(id);
     if (!stream) return;
     streams.delete(id);
+    log('wisp close', stream.target, 'reason', reason, 'opened', stream.opened, 'open streams', streams.size);
     try {
       stream.socket.close();
     } catch {
@@ -65,13 +69,15 @@ export function handleWisp(connect) {
         }
       }
       closeStream(id, REASON.VOLUNTARY);
-    } catch {
+    } catch (err) {
+      log('wisp read error', stream.target, String(err));
       closeStream(id, stream.opened ? REASON.UNEXPECTED : REASON.UNREACHABLE);
     }
   };
 
   const open = (id, payload) => {
     if (streams.has(id) || streams.size >= MAX_STREAMS) {
+      log('wisp rejected connect, open streams', streams.size);
       return send(packet(CLOSE, id, new Uint8Array([REASON.INVALID])));
     }
     if (payload.length < 3 || payload[0] !== 0x01) {
@@ -80,21 +86,27 @@ export function handleWisp(connect) {
 
     const port = new DataView(payload.buffer, payload.byteOffset).getUint16(1, true);
     const hostname = decoder.decode(payload.subarray(3));
+    const target = `${hostname}:${port}`;
 
     let socket;
     try {
       socket = connect({ hostname, port });
-    } catch {
+    } catch (err) {
+      log('wisp connect threw', target, String(err));
       return send(packet(CLOSE, id, new Uint8Array([REASON.UNREACHABLE])));
     }
 
-    const stream = { socket, writer: socket.writable.getWriter(), queue: Promise.resolve(), opened: false };
+    const stream = { socket, target, writer: socket.writable.getWriter(), queue: Promise.resolve(), opened: false };
     streams.set(id, stream);
+    log('wisp connect', target, 'open streams', streams.size);
     socket.opened.then(
       () => {
         stream.opened = true;
       },
-      () => closeStream(id, REASON.UNREACHABLE)
+      err => {
+        log('wisp socket open failed', target, String(err));
+        closeStream(id, REASON.UNREACHABLE);
+      }
     );
     send(continuePacket(id));
     pump(id, stream);
