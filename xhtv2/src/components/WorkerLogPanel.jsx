@@ -10,7 +10,7 @@ export default function WorkerLogPanel() {
   const after = useRef(0);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || import.meta.env.DEV) return;
 
     const session = getWispSessionId();
     const poll = async () => {
@@ -50,7 +50,9 @@ export default function WorkerLogPanel() {
             wordBreak: 'break-all',
           }}
         >
-          {lines.length === 0 && 'No proxy events yet. Load something through the proxy.'}
+          {import.meta.env.DEV
+            ? 'Logs come from the deployed Worker and are not available in the local preview.'
+            : lines.length === 0 && 'No proxy events yet. Load something through the proxy.'}
           {lines.map(e => (
             <div key={e.seq}>
               {new Date(e.time).toLocaleTimeString()} {e.message}

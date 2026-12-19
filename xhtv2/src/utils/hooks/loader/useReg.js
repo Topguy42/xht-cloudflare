@@ -6,7 +6,7 @@ import { getWispSessionId } from '/src/utils/wispSession';
 
 export default function useReg() {
   const { options } = useOptions();
-  const defaultWs = `${location.protocol == 'http:' ? 'ws:' : 'wss:'}//${location.host}/wisp/?s=${getWispSessionId()}`;
+  const defaultWs = `${location.protocol == 'http:' ? 'ws:' : 'wss:'}//${location.host}/wisp/${getWispSessionId()}/`;
   const sws = [
     { path: new URL('/sw.js', location.origin).href, scope: new URL('/portal/k12/', location.origin).href },
     { path: new URL('/s_sw.js', location.origin).href, scope: new URL('/ham/', location.origin).href }

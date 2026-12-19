@@ -29,7 +29,7 @@ export default {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket', { status: 426 });
       }
-      return handleWisp(connect, url.searchParams.get('s') ?? '');
+      return handleWisp(connect, pathname.slice('/wisp/'.length).replace(/\/$/, ''));
     }
 
     if (request.method === 'GET') {
