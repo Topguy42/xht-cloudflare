@@ -46,6 +46,7 @@ export function handleWisp(connect) {
     const stream = streams.get(id);
     if (!stream) return;
     streams.delete(id);
+    console.log('wisp close', stream.target, 'reason', reason, 'opened', stream.opened, 'open streams', streams.size);
     try {
       stream.socket.close();
     } catch {
@@ -65,13 +66,15 @@ export function handleWisp(connect) {
         }
       }
       closeStream(id, REASON.VOLUNTARY);
-    } catch {
+    } catch (err) {
+      console.log('wisp read error', stream.target, String(err));
       closeStream(id, stream.opened ? REASON.UNEXPECTED : REASON.UNREACHABLE);
     }
   };
 
   const open = (id, payload) => {
     if (streams.has(id) || streams.size >= MAX_STREAMS) {
+      console.log('wisp rejected connect, open streams', streams.size);
       return send(packet(CLOSE, id, new Uint8Array([REASON.INVALID])));
     }
     if (payload.length < 3 || payload[0] !== 0x01) {
@@ -80,21 +83,27 @@ export function handleWisp(connect) {
 
     const port = new DataView(payload.buffer, payload.byteOffset).getUint16(1, true);
     const hostname = decoder.decode(payload.subarray(3));
+    const target = `${hostname}:${port}`;
 
     let socket;
     try {
       socket = connect({ hostname, port });
-    } catch {
+    } catch (err) {
+      console.log('wisp connect threw', target, String(err));
       return send(packet(CLOSE, id, new Uint8Array([REASON.UNREACHABLE])));
     }
 
-    const stream = { socket, writer: socket.writable.getWriter(), queue: Promise.resolve(), opened: false };
+    const stream = { socket, target, writer: socket.writable.getWriter(), queue: Promise.resolve(), opened: false };
     streams.set(id, stream);
+    console.log('wisp connect', target, 'open streams', streams.size);
     socket.opened.then(
       () => {
         stream.opened = true;
       },
-      () => closeStream(id, REASON.UNREACHABLE)
+      err => {
+        console.log('wisp socket open failed', target, String(err));
+        closeStream(id, REASON.UNREACHABLE);
+      }
     );
     send(continuePacket(id));
     pump(id, stream);
