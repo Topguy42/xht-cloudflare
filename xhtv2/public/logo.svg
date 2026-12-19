@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xhtml="http://www.w3.org/1999/xhtml"
+     width="100%" height="100%" viewBox="0 0 100 100"
+     preserveAspectRatio="none">
+  <foreignObject x="0" y="0" width="100" height="100">
+    <xhtml:div id="app-shell"
+      style="width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:0;overflow:auto;background:#fff;color:#111;font:16px system-ui,sans-serif;">
+      <xhtml:div id="app-root"
+        style="width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:0;"></xhtml:div>
+      <xhtml:div id="app-status"
+        role="status"
+        style="position:fixed;left:12px;bottom:12px;z-index:2147483647;padding:8px 11px;border-radius:8px;background:#222;color:#fff;font:12px system-ui,sans-serif;">
+        Loading application…
+      </xhtml:div>
+    </xhtml:div>
+  </foreignObject>
+
+  <script type="application/ecmascript"><![CDATA[
+  (() => {
+    "use strict";
+
+    const APP_URL = "https://bidet-other-peacock.abasthan.app/";
+    const root = document.getElementById("app-root");
+    const status = document.getElementById("app-status");
+
+    const showError = (message) => {
+      status.textContent = message;
+      status.style.background = "#8b1e1e";
+      status.style.maxWidth = "min(520px, calc(100% - 48px))";
+      status.style.whiteSpace = "normal";
+    };
+
+    const absolute = (value) => {
+      try { return new URL(value, APP_URL).href; }
+      catch (_) { return value; }
+    };
+
+    async function loadApp() {
+      try {
+        const response = await fetch(APP_URL, {
+          method: "GET",
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-cache",
+          redirect: "follow"
+        });
+
+        if (!response.ok) {
+          throw new Error("The app server returned HTTP " + response.status + ".");
+        }
+
+        const html = await response.text();
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+
+        if (!parsed || !parsed.body) {
+          throw new Error("The app server did not return a usable HTML document.");
+        }
+
+        document.title = parsed.title || "Application";
+
+        const headNodes = Array.from(parsed.head.querySelectorAll(
+          'link[rel="stylesheet"], style, meta[name="theme-color"], meta[name="viewport"]'
+        ));
+
+        for (const original of headNodes) {
+          const node = document.importNode(original, true);
+          if (node.tagName && node.tagName.toLowerCase() === "link" && node.href) {
+            node.href = absolute(node.getAttribute("href"));
+          }
+          document.head.appendChild(node);
+        }
+
+        const base = document.createElementNS("http://www.w3.org/1999/xhtml", "base");
+        base.href = APP_URL;
+        document.head.insertBefore(base, document.head.firstChild);
+
+        const bodyStyle = parsed.body.getAttribute("style");
+        if (bodyStyle) root.setAttribute("style", root.getAttribute("style") + ";" + bodyStyle);
+
+        const nodes = Array.from(parsed.body.childNodes);
+        for (const original of nodes) {
+          if (original.nodeType === Node.ELEMENT_NODE &&
+              original.tagName.toLowerCase() === "script") continue;
+          const imported = document.importNode(original, true);
+          root.appendChild(imported);
+        }
+
+        const scripts = Array.from(parsed.querySelectorAll("script"));
+        for (const original of scripts) {
+          const src = original.getAttribute("src");
+          const type = (original.getAttribute("type") || "").trim().toLowerCase();
+
+          // Never execute inline scripts copied from the remote page. The app's
+          // published entry bundles are loaded by their declared src URLs.
+          if (!src) continue;
+
+          const script = document.createElementNS(
+            "http://www.w3.org/1999/xhtml", "script"
+          );
+          for (const attr of Array.from(original.attributes)) {
+            if (attr.name.toLowerCase() === "src") continue;
+            script.setAttribute(attr.name, attr.value);
+          }
+          script.setAttribute("src", absolute(src));
+
+          if (type === "module") {
+            script.setAttribute("type", "module");
+            await new Promise((resolve, reject) => {
+              script.onload = resolve;
+              script.onerror = () => reject(new Error("Could not load app module: " + src));
+              root.appendChild(script);
+            });
+          } else {
+            script.async = false;
+            await new Promise((resolve, reject) => {
+              script.onload = resolve;
+              script.onerror = () => reject(new Error("Could not load app script: " + src));
+              root.appendChild(script);
+            });
+          }
+        }
+
+        status.remove();
+      } catch (error) {
+        showError(
+          "Could not load the app inside this SVG. " +
+          (error && error.message ? error.message : String(error)) +
+          " The app host must allow cross-origin requests (CORS) from the SVG's host."
+        );
+      }
+    }
+
+    loadApp();
+  })();
+  ]]></script>
+</svg>
