@@ -1,4 +1,6 @@
 /* global WebSocketPair */
+import { logEvent } from './debugLog.js';
+
 const CONNECT = 0x01;
 const DATA = 0x02;
 const CONTINUE = 0x03;
@@ -46,7 +48,7 @@ export function handleWisp(connect) {
     const stream = streams.get(id);
     if (!stream) return;
     streams.delete(id);
-    console.log('wisp close', stream.target, 'reason', reason, 'opened', stream.opened, 'open streams', streams.size);
+    logEvent('wisp close', stream.target, 'reason', reason, 'opened', stream.opened, 'open streams', streams.size);
     try {
       stream.socket.close();
     } catch {
@@ -67,14 +69,14 @@ export function handleWisp(connect) {
       }
       closeStream(id, REASON.VOLUNTARY);
     } catch (err) {
-      console.log('wisp read error', stream.target, String(err));
+      logEvent('wisp read error', stream.target, String(err));
       closeStream(id, stream.opened ? REASON.UNEXPECTED : REASON.UNREACHABLE);
     }
   };
 
   const open = (id, payload) => {
     if (streams.has(id) || streams.size >= MAX_STREAMS) {
-      console.log('wisp rejected connect, open streams', streams.size);
+      logEvent('wisp rejected connect, open streams', streams.size);
       return send(packet(CLOSE, id, new Uint8Array([REASON.INVALID])));
     }
     if (payload.length < 3 || payload[0] !== 0x01) {
@@ -89,19 +91,19 @@ export function handleWisp(connect) {
     try {
       socket = connect({ hostname, port });
     } catch (err) {
-      console.log('wisp connect threw', target, String(err));
+      logEvent('wisp connect threw', target, String(err));
       return send(packet(CLOSE, id, new Uint8Array([REASON.UNREACHABLE])));
     }
 
     const stream = { socket, target, writer: socket.writable.getWriter(), queue: Promise.resolve(), opened: false };
     streams.set(id, stream);
-    console.log('wisp connect', target, 'open streams', streams.size);
+    logEvent('wisp connect', target, 'open streams', streams.size);
     socket.opened.then(
       () => {
         stream.opened = true;
       },
       err => {
-        console.log('wisp socket open failed', target, String(err));
+        logEvent('wisp socket open failed', target, String(err));
         closeStream(id, REASON.UNREACHABLE);
       }
     );

@@ -1,5 +1,6 @@
 import { connect } from 'cloudflare:sockets';
 import { handleWisp } from './wisp.js';
+import { eventsAfter } from './debugLog.js';
 
 const ASSETS_ORIGIN = 'https://dogeub-assets.pages.dev';
 
@@ -33,6 +34,14 @@ export default {
 
     if (request.method === 'GET') {
       if (pathname === '/ds') return Response.redirect('https://discord.gg/ZBef7HnAeg', 302);
+
+      if (pathname === '/debug/logs') {
+        if (!env.DEBUG_TOKEN || request.headers.get('Authorization') !== `Bearer ${env.DEBUG_TOKEN}`) {
+          return new Response(null, { status: 404 });
+        }
+        const after = Number(url.searchParams.get('after')) || 0;
+        return json({ events: eventsAfter(after) });
+      }
 
       if (pathname === '/return') {
         const q = url.searchParams.get('q');
