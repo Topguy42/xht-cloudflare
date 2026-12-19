@@ -8,6 +8,7 @@ import { OptionsProvider, useOptions } from './utils/optionsContext';
 import { initPreload } from './utils/preload';
 import { designConfig as bgDesign } from './utils/config';
 import useReg from './utils/hooks/loader/useReg';
+import WorkerLogPanel from './components/WorkerLogPanel';
 import './index.css';
 import 'nprogress/nprogress.css';
 
@@ -69,6 +70,7 @@ const ThemedApp = memo(() => {
   return (
     <>
       <Routing pages={pages} views={views} />
+      <WorkerLogPanel />
       <style>{backgroundStyle}</style>
     </>
   );
